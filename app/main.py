@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 from fastapi import FastAPI, HTTPException
 
 from . import db
-from .planner import Planner, add_groups, normalize_tank
+from .planner import Planner, add_groups, matches_any_group, normalize_tank
 from .schemas import OrderIn, ReportIn, WashIn
 
 
@@ -189,13 +189,16 @@ def report(order_id: str, payload: ReportIn) -> Dict[str, Any]:
         piece_rows = db.get_pieces(conn, order_id)
         target = next((r for r in piece_rows if r["piece_id"] == payload.piece_id), None)
         spec = db.row_to_spec(target)
+        # 回报按"逐种染料数量"规范化为多重集（重复染料名即数量），
+        # 必须与该布某一预填组完全相等；只改数量（多一个/少一个）也算错量。
         observed = normalize_tank(payload.added_dyes)
 
-        if observed not in spec.groups:
+        if not matches_any_group(observed, spec.groups):
             raise HTTPException(
                 422,
-                f"回报 {list(observed)} 与布 {payload.piece_id} 预填的任何一组都不相同"
-                f"（预填：{[list(g) for g in spec.groups]}），拒收且进度未改动")
+                f"错量/错种回报 {list(observed)}：与布 {payload.piece_id} 预填的任何一组"
+                f"逐种数量都不相同（预填组实际数量：{[list(g) for g in spec.groups]}）；"
+                "拒收，槽况、进度与流水均未改动")
 
         tank = db.row_to_tank(row)
         new_tank = add_groups(tank, observed)

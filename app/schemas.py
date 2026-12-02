@@ -57,9 +57,17 @@ class OrderIn(BaseModel):
                 raise ValueError(f"染料 {name} 初始数量不能为负")
             all_dyes.add(name)
         for p in self.pieces:
-            all_dyes.update(p.compatible_dyes)
+            for name in p.compatible_dyes:
+                if not name:
+                    raise ValueError(
+                        f"布 {p.piece_id or ''} 的 compatible_dyes 不能包含空染料名")
+                all_dyes.add(name)
             for group in p.outcome_groups:
-                all_dyes.update(group)
+                for name in group:
+                    if not name:
+                        raise ValueError(
+                            f"布 {p.piece_id or ''} 的 outcome_groups 不能包含空染料名")
+                    all_dyes.add(name)
         if len(all_dyes) > MAX_DYES:
             raise ValueError(
                 f"全单最多 {MAX_DYES} 种染料，当前出现 {len(all_dyes)} 种：{sorted(all_dyes)}")
@@ -93,7 +101,16 @@ class ReportIn(BaseModel):
     piece_id: str = Field(..., min_length=1)
     added_dyes: List[str] = Field(
         ..., description="该布出槽实际新增的染料；空列表表示无新增。"
-                         "必须与开单时预填的某一组完全相同（多重集相等）")
+                         "重复染料名表示数量，必须与开单时预填的某一组"
+                         "逐种数量完全相同（多重集相等）")
+
+    @field_validator("added_dyes")
+    @classmethod
+    def _strip_and_check(cls, v: List[str]) -> List[str]:
+        cleaned = [s.strip() for s in v]
+        if any(not name for name in cleaned):
+            raise ValueError("回报的染料名不能为空")
+        return cleaned
 
 
 class ChangeIn(BaseModel):
