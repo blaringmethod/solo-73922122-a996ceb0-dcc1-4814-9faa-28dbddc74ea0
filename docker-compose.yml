@@ -1,0 +1,14 @@
+services:
+  dye-service:
+    build: .
+    container_name: dye-wash-service
+    ports:
+      - "8000:8000"
+    environment:
+      DYE_DB_PATH: /data/dye.db
+    volumes:
+      - dye-data:/data
+    restart: unless-stopped
+
+volumes:
+  dye-data:
